@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+# Test stub for ot-ctl: prints $STUB_DATA/ot-ctl-state or ot-ctl-neighbors.
+case "$*" in
+    state)           f="${STUB_DATA}/ot-ctl-state" ;;
+    "neighbor list") f="${STUB_DATA}/ot-ctl-neighbors" ;;
+    *) exit 1 ;;
+esac
+[ -r "${f}" ] && cat "${f}"
+exit 0

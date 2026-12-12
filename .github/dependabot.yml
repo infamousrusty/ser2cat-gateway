@@ -1,0 +1,25 @@
+# Dependabot keeps the GitHub Actions in .github/workflows pinned to full
+# commit IDs and proposes newer ones. A new release must be a week old before
+# it is proposed, so a bad release is usually withdrawn first.
+#
+# Dependabot cannot read the other pins. They are changed by hand, on purpose:
+#   otbr/PINNED          ot-br-posix, its submodules, base image, archive snapshot
+#   iso/PINNED           the Ubuntu ISO and the installer schema
+#   tools/ci/tools.lock  actionlint, zizmor, gitleaks, syft, grype
+# The weekly workflow (security-scan.yml) lists newer upstream releases.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    cooldown:
+      default-days: 7
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: ci
+    groups:
+      actions:
+        patterns:
+          - "*"

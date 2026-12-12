@@ -1,0 +1,96 @@
+# Once a week, and on request: the checks whose answer can change while the
+# repository does not.
+#   - Known vulnerabilities in the libraries inside the otbr-agent package,
+#     against that day's vulnerability data. A High or Critical finding that
+#     is not accepted in tools/sbom/grype.yaml fails the run.
+#   - A full rebuild of the package: the pinned inputs must still exist and
+#     still give the recorded SHA-256.
+#   - Secrets in the Git history, and an audit of the workflow files.
+#   - Newer upstream releases of the pinned inputs (a list; never a failure).
+# GitHub sends the owner an email when a scheduled run fails.
+name: Security scan
+
+on:
+  schedule:
+    - cron: "23 4 * * 1" # Mondays, 04:23 UTC
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: security-scan
+  cancel-in-progress: false
+
+jobs:
+  scan:
+    name: Vulnerabilities, secrets, workflow audit
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read # check out this repository
+    env:
+      WYSE_REQUIRE_ALL: "1"
+      WYSE_SCAN_GATE: "1"
+    steps:
+      # The whole history: the secret scan reads every commit.
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Lint (secrets, workflows) and vulnerability scan
+        run: tests/run.sh lint sbom
+
+      - name: Summary
+        if: ${{ !cancelled() }}
+        run: |
+          {
+            echo "### Known vulnerabilities in the OTBR package's bundled libraries"
+            echo
+            echo '```'
+            cat sbom/out/otbr-agent.vulnerabilities.txt 2>/dev/null || echo "no scan result"
+            echo '```'
+          } >>"${GITHUB_STEP_SUMMARY}"
+
+      - name: Keep the SBOMs and the scan result
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: sbom
+          path: sbom/out/
+          if-no-files-found: warn
+          retention-days: 90
+
+  # No cache: this is the proof that the package can still be rebuilt.
+  otbr:
+    name: OTBR package (full rebuild)
+    permissions:
+      contents: read # passed on to the called workflow
+    uses: ./.github/workflows/otbr.yml # zizmor: ignore[self-repository] actionlint 1.7.12 rejects "$/" (D-I28)
+
+  pins:
+    name: Newer upstream releases
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read # check out this repository
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Compare the pins with upstream
+        run: |
+          tools/ci/pins-report.sh | tee pins.txt
+          {
+            echo "### Pinned inputs"
+            echo
+            echo '```'
+            cat pins.txt
+            echo '```'
+          } >>"${GITHUB_STEP_SUMMARY}"
+          if grep -q 'NEWER RELEASE' pins.txt; then
+            echo "::notice title=Newer upstream release::A pinned input has a newer release. See the job summary and docs/runbook.md, section 18."
+          fi

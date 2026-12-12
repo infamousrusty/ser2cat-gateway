@@ -1,0 +1,5 @@
+[codespell]
+# iif: nftables keyword. ot: OpenThread prefix. nd: neighbour discovery.
+# hasnt: a test helper's name.
+skip = .git,.cache,*.json,./docs/design-v1.1.md,./coverage,./iso/out,./sbom/out
+ignore-words-list = iif,hasnt,ot,nd,alpha-numeric

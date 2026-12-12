@@ -1,0 +1,11 @@
+# /etc/systemd/system/wyse-health.timer on wyse-usb-gw-01. No placeholders.
+[Unit]
+Description=Run the Wyse radio gateway health collector every 30 seconds
+
+[Timer]
+OnBootSec=60
+OnUnitActiveSec=30
+AccuracySec=5
+
+[Install]
+WantedBy=timers.target

@@ -1,0 +1,133 @@
+#cloud-config
+# Autoinstall answers for wyse-usb-gw-01 (Dell Wyse 3040), read by the Ubuntu
+# Server 26.04 installer from the seed volume this repository builds
+# (iso/README.md). Checked against the installer's schema for 26.04.1.
+#
+# It answers the installer's questions as runbook step 2 does by hand
+# (architecture v2.0, section 3.2), and nothing more: no gateway
+# configuration is applied here. That stays in the runbook, as explicit
+# commands.
+#
+# No account, password, SSH key or token is in this file, and none may be
+# added. The installer asks for them on the screens named under
+# interactive-sections.
+#
+# Nothing is written to a disk without a person agreeing to it. Because some
+# screens stay interactive (interactive-sections), the installer shows its
+# usual "Confirm destructive action" dialog first. If interactive-sections
+# were ever emptied, it would instead stop at "Continue with autoinstall?
+# (yes|no)", because the stock Ubuntu ISO's kernel command line has no
+# "autoinstall" argument. Keep both: never empty the list, never add the
+# argument. iso/check-user-data.py enforces the first.
+autoinstall:
+  version: 1
+
+  # Screens still shown: keyboard (so the password is typed as intended),
+  # network (check the DHCP address is GW_IP), identity (hostname
+  # wyse-usb-gw-01, user ADMIN_USER, password) and ssh (import the key).
+  interactive-sections:
+    - keyboard
+    - network
+    - identity
+    - ssh
+
+  # Use the installer that is on the verified ISO, not a newer download.
+  refresh-installer:
+    update: false
+
+  locale: en_GB.UTF-8
+  keyboard:
+    layout: gb
+  timezone: Etc/UTC
+
+  # "Ubuntu Server (minimized)". No third-party drivers, codecs or OEM kernel:
+  # the gateway runs the GA kernel only (architecture v2.0, section 3.3).
+  source:
+    id: ubuntu-server-minimal
+    search_drivers: false
+  kernel:
+    flavor: generic
+  oem:
+    install: false
+  drivers:
+    install: false
+  codecs:
+    install: false
+
+  # Ubuntu's main archive, with no location lookup.
+  apt:
+    geoip: false
+
+  # Whole eMMC, one ext4 root, no LVM, no encryption, no swap file.
+  # match: only an eMMC device (/dev/mmcblk*) can be chosen, never a USB stick.
+  # If the installer finds no such disk it stops with an error and changes
+  # nothing; install by hand then (runbook step 2).
+  storage:
+    swap:
+      size: 0
+    layout:
+      name: direct
+      match:
+        path: /dev/mmcblk*
+        size: largest
+
+  # OpenSSH server, password login off. The ssh screen imports the admin's key.
+  ssh:
+    install-server: true
+    allow-pw: false
+
+  # No featured snaps. Ubuntu Pro is attached later (runbook step 5), so no
+  # token is ever typed into the installer.
+  snaps: []
+  updates: security
+
+  # This install is interactive, so it ends at the installer's usual "Reboot
+  # Now" button, as in runbook step 2. The setting below would apply only if
+  # the install were ever made fully automatic: power off, rather than reboot
+  # with the USB sticks still in.
+  shutdown: poweroff
+
+  late-commands:
+    # Open item O1: some 3040s boot only from the EFI fallback path. These are
+    # the commands of runbook step 2. The result is written to
+    # /var/log/wyse-autoinstall.log on the installed system (in the installer:
+    # /target/var/log/wyse-autoinstall.log). Never fails the installation.
+    - |
+      {
+        esp=/target/boot/efi/EFI
+        echo "wyse-radio-gateway seed @VERSION@ (@COMMIT@)"
+        if [ -f "$esp/BOOT/BOOTX64.EFI" ] && cmp -s "$esp/BOOT/BOOTX64.EFI" "$esp/ubuntu/shimx64.efi"; then
+          echo "FALLBACK-OK: EFI/BOOT/BOOTX64.EFI is the installed shim"
+        elif [ ! -e "$esp/BOOT/BOOTX64.EFI" ] && [ -f "$esp/ubuntu/shimx64.efi" ]; then
+          mkdir -p "$esp/BOOT" &&
+          cp "$esp/ubuntu/shimx64.efi" "$esp/BOOT/BOOTX64.EFI" &&
+          cp "$esp/ubuntu/grubx64.efi" "$esp/ubuntu/mmx64.efi" "$esp/BOOT/" &&
+          echo "FALLBACK-COPIED: EFI/BOOT was missing; copied the signed shim, GRUB and MokManager"
+        else
+          echo "FALLBACK-CHECK: EFI/BOOT/BOOTX64.EFI differs from the shim, or the shim is missing. Check by hand (runbook step 2)"
+        fi
+      } >>/target/var/log/wyse-autoinstall.log 2>&1 || true
+    # Copy this repository (and the otbr-agent package, if the seed carries it)
+    # to /opt/wyse-radio-gateway on the installed system, after checking the
+    # seed's checksums. Files only: nothing is installed or configured. Never
+    # fails the installation; without it, copy the repository as in runbook
+    # step 3.3.
+    - |
+      {
+        dev="$(blkid -L CIDATA 2>/dev/null || blkid -L cidata 2>/dev/null || true)"
+        if [ -n "$dev" ] && mkdir -p /run/wyse-seed && mount -o ro "$dev" /run/wyse-seed; then
+          if (cd /run/wyse-seed/kit && sha256sum -c SHA256SUMS); then
+            mkdir -p /target/opt/wyse-radio-gateway &&
+            tar -xzf /run/wyse-seed/kit/wyse-radio-gateway.tar.gz -C /target/opt/wyse-radio-gateway --strip-components=1 --no-same-owner &&
+            cp /run/wyse-seed/kit/SHA256SUMS /target/opt/wyse-radio-gateway/SEED-SHA256SUMS &&
+            { for f in /run/wyse-seed/kit/*.deb; do [ -f "$f" ] && cp "$f" /target/opt/wyse-radio-gateway/; done; true; } &&
+            chown -R root:root /target/opt/wyse-radio-gateway && chmod -R go-w /target/opt/wyse-radio-gateway &&
+            echo "KIT-COPIED: /opt/wyse-radio-gateway"
+          else
+            echo "KIT-SKIPPED: checksum mismatch on the seed volume; nothing copied"
+          fi
+          umount /run/wyse-seed
+        else
+          echo "KIT-SKIPPED: seed volume not found; copy the repository by hand (runbook step 3.3)"
+        fi
+      } >>/target/var/log/wyse-autoinstall.log 2>&1 || true

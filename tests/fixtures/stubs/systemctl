@@ -1,0 +1,8 @@
+#!/usr/bin/env bash
+# Test stub for systemctl: "is-active <unit>" succeeds if $STUB_DATA/active-<unit> exists.
+if [ "${1:-}" = "is-active" ]; then
+    unit="${*: -1}"
+    [ -e "${STUB_DATA}/active-${unit}" ]
+    exit $?
+fi
+exit 0

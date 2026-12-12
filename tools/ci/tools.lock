@@ -1,0 +1,17 @@
+# Pinned test and release tools that are not in the Ubuntu 26.04 archive (or
+# are too old there). tools/ci/install-tools.sh downloads each one and refuses
+# it unless the SHA-256 matches. Change a line only on purpose: download the
+# new release, check it against the project's published checksums, then
+# record version, checksum and URL together.
+#
+# Checksums recorded 12 December 2026. actionlint, syft, grype and gitleaks
+# were compared with the checksums file each project publishes with the
+# release. zizmor publishes no checksum file, so its value is the SHA-256 of
+# the release asset as downloaded that day.
+#
+# name  version  sha256  file-in-archive  url
+actionlint 1.7.12 8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8 actionlint https://github.com/rhysd/actionlint/releases/download/v1.7.12/actionlint_1.7.12_linux_amd64.tar.gz
+zizmor 1.33.1 3e6a301c7a820a2501915f5a9de8c0486da82bdec7965f068477538a98743d43 zizmor https://github.com/zizmorcore/zizmor/releases/download/v1.33.1/zizmor-x86_64-unknown-linux-gnu.tar.gz
+gitleaks 8.30.1 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb gitleaks https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz
+syft 1.57.2 ad92bd3ec1b94a3df01d4d0aec199afa9c42b72e86da436ff5f837914d32706b syft https://github.com/anchore/syft/releases/download/v1.57.2/syft_1.57.2_linux_amd64.tar.gz
+grype 0.122.1 f1ba7e2917ee1395618de20a98da0aa7c0fb1788927797651047c50502a37538 grype https://github.com/anchore/grype/releases/download/v0.122.1/grype_0.122.1_linux_amd64.tar.gz

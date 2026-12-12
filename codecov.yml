@@ -1,0 +1,23 @@
+# Codecov settings. The coverage report is coverage/cobertura.xml, written by
+# kcov when tests/run.sh unit runs the unit tests (tests/unit/*.bats).
+#
+# Codecov only reports. The gate is local and does not depend on Codecov:
+# tests/run.sh unit fails when a script falls under its floor in
+# tests/coverage-floors.txt.
+codecov:
+  require_ci_to_pass: true
+coverage:
+  precision: 2
+  round: down
+  range: "70...95"
+  status:
+    project:
+      default:
+        target: auto
+        threshold: 2%
+    patch:
+      default:
+        informational: true
+comment:
+  layout: "condensed_header, diff, files"
+  require_changes: true

@@ -1,0 +1,170 @@
+# Every push: the whole battery of tests in tests/run.sh, with nothing
+# skipped. The commands are the same ones a workstation runs (tests/README.md).
+name: CI
+
+on:
+  push:
+    branches: ["**"]
+  workflow_dispatch:
+
+permissions: {}
+
+# A newer push to the same branch replaces a run in progress, except on main.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+env:
+  # A check that cannot run here is a failure, not a skip.
+  WYSE_REQUIRE_ALL: "1"
+
+jobs:
+  checks:
+    name: Validator, lint, unit tests and coverage
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read # check out this repository
+    steps:
+      # The whole history: the secret scan reads every commit.
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Validator, lint and unit tests
+        run: tests/run.sh validate lint unit
+
+      - name: Keep the coverage report
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: coverage
+          path: |
+            coverage/cobertura.xml
+            coverage/kcov/bats/coverage.json
+          if-no-files-found: warn
+          retention-days: 14
+
+      # Codecov is optional. Without the CODECOV_TOKEN secret (a new clone,
+      # or a Dependabot run) the upload is left out. The coverage floors in
+      # tests/coverage-floors.txt were already enforced by the step above.
+      - name: Is Codecov set up?
+        id: codecov
+        env:
+          HAS_TOKEN: ${{ secrets.CODECOV_TOKEN != '' }}
+        run: echo "enabled=${HAS_TOKEN}" >>"${GITHUB_OUTPUT}"
+
+      - name: Send the coverage report to Codecov
+        if: steps.codecov.outputs.enabled == 'true'
+        uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
+        with:
+          token: ${{ secrets.CODECOV_TOKEN }}
+          files: coverage/cobertura.xml
+          disable_search: true
+          flags: unit
+          fail_ci_if_error: true
+
+  otbr:
+    name: OTBR package
+    permissions:
+      contents: read # passed on to the called workflow
+    uses: ./.github/workflows/otbr.yml # zizmor: ignore[self-repository] actionlint 1.7.12 rejects "$/" (D-I28)
+    with:
+      cache: true
+
+  artefacts:
+    name: Seed ISO and SBOMs
+    needs: otbr
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read # check out this repository
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Fetch the OTBR package built by this run
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: otbr-agent
+          path: otbr-out
+
+      # Vulnerability findings are reported here and do not fail the run:
+      # a push must not turn red because a CVE was published overnight.
+      # security-scan.yml (weekly) and release.yml fail on them.
+      - name: Build and test the seed ISO, write the SBOMs, scan
+        run: |
+          OTBR_DEB="$(ls otbr-out/otbr-agent_*_amd64.deb)"
+          export OTBR_DEB OTBR_BUILD_RECORD=otbr-out/build-record.txt
+          tests/run.sh iso sbom
+
+      - name: Summary
+        if: ${{ !cancelled() }}
+        run: |
+          {
+            echo "### Seed ISO"
+            echo
+            echo '```'
+            cat iso/out/*.sha256 2>/dev/null || echo "not built"
+            echo '```'
+            echo
+            echo "### Known vulnerabilities in the OTBR package's bundled libraries"
+            echo
+            echo '```'
+            cat sbom/out/otbr-agent.vulnerabilities.txt 2>/dev/null || echo "no scan result"
+            echo '```'
+          } >>"${GITHUB_STEP_SUMMARY}"
+
+      - name: Keep the seed ISO
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: seed-iso
+          path: iso/out/
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Keep the SBOMs and the scan result
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: sbom
+          path: sbom/out/
+          if-no-files-found: warn
+          retention-days: 30
+
+  integration:
+    name: Services under systemd, firewall, UPS shutdown
+    needs: otbr
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read # check out this repository
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Fetch the OTBR package built by this run
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: otbr-agent
+          path: otbr-out
+
+      # The test reads the kernel log to count logged drops. The kernel only
+      # logs for other network namespaces (the test's containers) with this
+      # setting. The runner is thrown away after the job.
+      - name: Let the kernel log packets dropped inside containers
+        run: sudo sysctl -w net.netfilter.nf_log_all_netns=1
+
+      - name: Integration test
+        env:
+          WYSE_IT_KERNEL_LOG: "1"
+        run: |
+          OTBR_DEB="$(ls otbr-out/otbr-agent_*_amd64.deb)"
+          export OTBR_DEB
+          tests/integration/run.sh

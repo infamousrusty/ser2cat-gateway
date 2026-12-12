@@ -1,0 +1,21 @@
+# /etc/udev/rules.d/90-wyse-radios.rules on wyse-usb-gw-01
+#
+# Stable names for the three serial radios: /dev/radio/zigbee,
+# /dev/radio/thread, /dev/radio/meshtastic. Fill the placeholders from the
+# discovery output in runbook step 13.1 (udevadm info). Lower-case hex IDs.
+#
+# Placeholders: ZIGBEE_VID ZIGBEE_PID ZIGBEE_SERIAL, THREAD_VID THREAD_PID
+# THREAD_SERIAL, MESH_VID MESH_PID MESH_SERIAL.
+#
+# If a radio has no unique USB serial (missing, or the same as another radio),
+# replace its line with the port form below, using ID_PATH from discovery, and
+# label that USB port. A port rule only holds while the radio stays in that port.
+#
+#   SUBSYSTEM=="tty", ENV{ID_PATH}=="pci-0000:00:14.0-usb-0:2:1.0", SYMLINK+="radio/zigbee", GROUP="dialout", MODE="0660"
+
+SUBSYSTEM=="tty", ATTRS{idVendor}=="ZIGBEE_VID", ATTRS{idProduct}=="ZIGBEE_PID", ATTRS{serial}=="ZIGBEE_SERIAL", SYMLINK+="radio/zigbee", GROUP="dialout", MODE="0660"
+SUBSYSTEM=="tty", ATTRS{idVendor}=="THREAD_VID", ATTRS{idProduct}=="THREAD_PID", ATTRS{serial}=="THREAD_SERIAL", SYMLINK+="radio/thread", GROUP="dialout", MODE="0660"
+SUBSYSTEM=="tty", ATTRS{idVendor}=="MESH_VID", ATTRS{idProduct}=="MESH_PID", ATTRS{serial}=="MESH_SERIAL", SYMLINK+="radio/meshtastic", GROUP="dialout", MODE="0660"
+
+# The RTL-SDR needs no rule: librtlsdr0 ships 60-librtlsdr0.rules
+# (group plugdev, mode 0660), and the readsb package adds its user to plugdev.

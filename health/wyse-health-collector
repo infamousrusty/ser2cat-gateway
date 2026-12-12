@@ -1,0 +1,210 @@
+#!/usr/bin/env bash
+# wyse-health-collector: gateway health for node exporter's textfile collector.
+#
+# Installed as /usr/local/sbin/wyse-health-collector and run every 30 s by
+# wyse-health.timer. It only reads system state and writes two files in the
+# textfile directory. It never connects to a radio port: a test connection to
+# ser2net would kick the live Zigbee or Meshtastic session.
+#
+# Output (all gauges):
+#   wyse_radio_present{radio}            1 if /dev/radio/<name> or the SDR exists
+#   wyse_listener_up{service,port}       1 if something listens on the port
+#   wyse_consumer_connected{service,port} established TCP sessions on the port
+#   wyse_otbr_state{state}               1 for the agent's current Thread role
+#   wyse_otbr_neighbours                 Thread neighbours of the border router
+#   wyse_readsb_messages_last1min        messages decoded in the last minute
+#   wyse_readsb_aircraft_with_pos        aircraft with a position now
+#   wyse_reboot_required                 1 if /run/reboot-required exists
+#   wyse_livepatch_info{supported,state} 1, from canonical-livepatch (10 min cache)
+#   wyse_efi_fallback_current            1 if EFI/BOOT/BOOTX64.EFI is the current shim
+#   wyse_ups_status{status}              1 for each flag in ups.status from ups-01
+#   wyse_firewall_loaded                 1 if nftables table "inet gw" is loaded
+#   wyse_firewall_dropped_packets_total{chain}  packets dropped by "inet gw" (counter)
+#   wyse_collector_last_run_seconds      time of this run
+# readsb's own /run/readsb/stats.prom is copied alongside as readsb.prom.
+
+set -u
+export LC_ALL=C
+
+# WYSE_HEALTH_ROOT is for the test suite only (tests/unit): it puts a prefix
+# in front of every path read or written here, so the script can run against a
+# fixture tree. The systemd unit does not set it, so on the gateway it is empty.
+ROOT="${WYSE_HEALTH_ROOT:-}"
+
+OUT_DIR="${ROOT}/var/lib/prometheus/node-exporter"
+CACHE_DIR="${ROOT}/run/wyse-health"
+LP_CACHE="${CACHE_DIR}/livepatch.prom"
+LP_MAX_AGE=600
+
+TMP="$(mktemp "${OUT_DIR}/.wyse.prom.XXXXXX")" || exit 1
+trap 'rm -f "${TMP}" "${OUT_DIR}"/.readsb.prom.* 2>/dev/null' EXIT
+
+emit() { printf '%s\n' "$*" >>"${TMP}"; }
+
+# --- Radios -----------------------------------------------------------------
+emit '# HELP wyse_radio_present Radio device present (1) or missing (0).'
+emit '# TYPE wyse_radio_present gauge'
+for radio in zigbee thread meshtastic; do
+    if [ -e "${ROOT}/dev/radio/${radio}" ]; then v=1; else v=0; fi
+    emit "wyse_radio_present{radio=\"${radio}\"} ${v}"
+done
+sdr=0
+for dev in "${ROOT}"/sys/bus/usb/devices/*; do
+    [ -r "${dev}/idVendor" ] || continue
+    [ -r "${dev}/idProduct" ] || continue
+    vid="$(<"${dev}/idVendor")"; pid="$(<"${dev}/idProduct")"
+    if [ "${vid}" = "0bda" ] && { [ "${pid}" = "2838" ] || [ "${pid}" = "2832" ]; }; then sdr=1; fi
+done
+emit "wyse_radio_present{radio=\"sdr\"} ${sdr}"
+
+# --- Listeners and consumers (counted locally, never by connecting) ----------
+listening="$(ss -Htln 2>/dev/null | awk '{print $4}')"
+up_lines=""; conn_lines=""
+for pair in zigbee:6638 meshtastic:4403 otbr_rest:8081 readsb_beast:30005 \
+            readsb_json:30047 node_exporter:9100 ssh:22; do
+    svc="${pair%%:*}"; port="${pair##*:}"
+    if printf '%s\n' "${listening}" | grep -qE ":${port}\$"; then up=1; else up=0; fi
+    n="$(ss -Htn state established "( sport = :${port} )" 2>/dev/null | wc -l)"
+    up_lines+="wyse_listener_up{service=\"${svc}\",port=\"${port}\"} ${up}"$'\n'
+    conn_lines+="wyse_consumer_connected{service=\"${svc}\",port=\"${port}\"} ${n}"$'\n'
+done
+emit '# HELP wyse_listener_up A TCP listener exists on the port.'
+emit '# TYPE wyse_listener_up gauge'
+printf '%s' "${up_lines}" >>"${TMP}"
+emit '# HELP wyse_consumer_connected Established TCP sessions on the port.'
+emit '# TYPE wyse_consumer_connected gauge'
+printf '%s' "${conn_lines}" >>"${TMP}"
+
+# --- OpenThread Border Router --------------------------------------------------
+emit '# HELP wyse_otbr_state Current Thread role of the border router (1 = this role).'
+emit '# TYPE wyse_otbr_state gauge'
+state="unavailable"
+neigh=0
+if command -v ot-ctl >/dev/null 2>&1 && systemctl is-active --quiet otbr-agent; then
+    s="$(timeout 5 ot-ctl state 2>/dev/null | head -n1 | tr -d '\r')"
+    case "${s}" in
+        disabled|detached|child|router|leader) state="${s}" ;;
+    esac
+    neigh="$(timeout 5 ot-ctl neighbor list 2>/dev/null | grep -oE '0x[0-9a-fA-F]{4}' | wc -l)"
+fi
+emit "wyse_otbr_state{state=\"${state}\"} 1"
+emit '# HELP wyse_otbr_neighbours Thread neighbours of the border router.'
+emit '# TYPE wyse_otbr_neighbours gauge'
+emit "wyse_otbr_neighbours ${neigh}"
+
+# --- readsb -------------------------------------------------------------------
+if [ -r "${ROOT}/run/readsb/stats.json" ] && command -v jq >/dev/null 2>&1; then
+    m1="$(jq -r '.last1min.messages // empty' "${ROOT}/run/readsb/stats.json" 2>/dev/null)"
+    pos="$(jq -r '.aircraft_with_pos // empty' "${ROOT}/run/readsb/stats.json" 2>/dev/null)"
+    if [ -n "${m1}" ]; then
+        emit '# HELP wyse_readsb_messages_last1min Mode S messages decoded in the last minute.'
+        emit '# TYPE wyse_readsb_messages_last1min gauge'
+        emit "wyse_readsb_messages_last1min ${m1}"
+    fi
+    if [ -n "${pos}" ]; then
+        emit '# HELP wyse_readsb_aircraft_with_pos Aircraft with a known position.'
+        emit '# TYPE wyse_readsb_aircraft_with_pos gauge'
+        emit "wyse_readsb_aircraft_with_pos ${pos}"
+    fi
+fi
+if [ -r "${ROOT}/run/readsb/stats.prom" ]; then
+    rtmp="$(mktemp "${OUT_DIR}/.readsb.prom.XXXXXX")" \
+        && cp "${ROOT}/run/readsb/stats.prom" "${rtmp}" && chmod 0644 "${rtmp}" \
+        && mv -f "${rtmp}" "${OUT_DIR}/readsb.prom"
+else
+    rm -f "${OUT_DIR}/readsb.prom"
+fi
+
+# --- Reboot and Livepatch --------------------------------------------------------
+emit '# HELP wyse_reboot_required A package update needs a reboot.'
+emit '# TYPE wyse_reboot_required gauge'
+if [ -e "${ROOT}/run/reboot-required" ]; then emit 'wyse_reboot_required 1'; else emit 'wyse_reboot_required 0'; fi
+
+mkdir -p "${CACHE_DIR}"
+now="$(date +%s)"
+age="${LP_MAX_AGE}"
+[ -f "${LP_CACHE}" ] && age=$(( now - $(stat -c %Y "${LP_CACHE}") ))
+if [ "${age}" -ge "${LP_MAX_AGE}" ]; then
+    sup="unknown"; lps="unknown"
+    if [ -x "${ROOT}/snap/bin/canonical-livepatch" ]; then
+        j="$(timeout 30 "${ROOT}/snap/bin/canonical-livepatch" status --format json 2>/dev/null)"
+        if [ -n "${j}" ]; then
+            sup="$(printf '%s' "${j}" | jq -r '.Status[0].Supported // "unknown"' 2>/dev/null)"
+            lps="$(printf '%s' "${j}" | jq -r '.Status[0].Livepatch.State // "unknown"' 2>/dev/null)"
+        fi
+    fi
+    sup="$(printf '%s' "${sup:-unknown}" | tr -cd 'a-zA-Z0-9_-')"
+    lps="$(printf '%s' "${lps:-unknown}" | tr -cd 'a-zA-Z0-9_-')"
+    printf '# HELP wyse_livepatch_info Livepatch kernel support and patch state.\n# TYPE wyse_livepatch_info gauge\nwyse_livepatch_info{supported="%s",state="%s"} 1\n' \
+        "${sup}" "${lps}" >"${LP_CACHE}"
+fi
+cat "${LP_CACHE}" >>"${TMP}"
+
+# --- EFI fallback path (some 3040s boot only from it) ---------------------------
+emit '# HELP wyse_efi_fallback_current 1 if the EFI fallback loader EFI/BOOT/BOOTX64.EFI matches the installed shim.'
+emit '# TYPE wyse_efi_fallback_current gauge'
+fb="${ROOT}/boot/efi/EFI/BOOT/BOOTX64.EFI"
+shim="${ROOT}/boot/efi/EFI/ubuntu/shimx64.efi"
+if [ -r "${fb}" ] && [ -r "${shim}" ] && cmp -s "${fb}" "${shim}"; then
+    emit 'wyse_efi_fallback_current 1'
+else
+    emit 'wyse_efi_fallback_current 0'
+fi
+
+# --- UPS (from ups-01, the same source upsmon uses) -------------------------------
+target="$(awk '$1 == "MONITOR" {print $2; exit}' "${ROOT}/etc/nut/upsmon.conf" 2>/dev/null)"
+if [ -n "${target}" ] && command -v upsc >/dev/null 2>&1; then
+    st="$(timeout 5 upsc "${target}" ups.status 2>/dev/null)"
+    emit '# HELP wyse_ups_status UPS status flags reported by ups-01 (1 = flag set).'
+    emit '# TYPE wyse_ups_status gauge'
+    if [ -n "${st}" ]; then
+        for flag in ${st}; do
+            flag="$(printf '%s' "${flag}" | tr -cd '[:upper:]')"
+            [ -n "${flag}" ] && emit "wyse_ups_status{status=\"${flag}\"} 1"
+        done
+    else
+        emit 'wyse_ups_status{status="unreachable"} 1'
+    fi
+fi
+
+# --- Firewall (table inet gw: loaded, and what it dropped) ------------------------
+# The drop rules in /etc/nftables.conf carry counters. A rule counts here if it
+# drops, or if it is one of the two final "nft-*-drop" log rules (the chain
+# policy then drops the packet). Counters restart at zero when the table is
+# reloaded, which Prometheus treats as an ordinary counter reset.
+emit '# HELP wyse_firewall_loaded nftables table inet gw is loaded (1) or missing (0).'
+emit '# TYPE wyse_firewall_loaded gauge'
+fwj=""
+if command -v nft >/dev/null 2>&1 && command -v jq >/dev/null 2>&1; then
+    fwj="$(timeout 5 nft -j list table inet gw 2>/dev/null)"
+fi
+if [ -n "${fwj}" ]; then
+    emit 'wyse_firewall_loaded 1'
+    drops="$(printf '%s' "${fwj}" | jq -r '
+        [.nftables[] | select(.rule) | .rule
+         | select(any(.expr[]; has("drop") or ((.log.prefix? // "") | test("^nft-.*-drop"))))
+         | {chain, n: ([.expr[] | .counter?.packets? // empty] | add // 0)}]
+        | group_by(.chain)[] | "\(.[0].chain) \(map(.n) | add)"' 2>/dev/null)"
+    if [ -n "${drops}" ]; then
+        emit '# HELP wyse_firewall_dropped_packets_total Packets dropped by table inet gw since it was loaded.'
+        emit '# TYPE wyse_firewall_dropped_packets_total counter'
+        while read -r chain n; do
+            chain="$(printf '%s' "${chain}" | tr -cd 'a-z0-9_')"
+            n="$(printf '%s' "${n}" | tr -cd '0-9')"
+            if [ -n "${chain}" ] && [ -n "${n}" ]; then
+                emit "wyse_firewall_dropped_packets_total{chain=\"${chain}\"} ${n}"
+            fi
+        done <<<"${drops}"
+    fi
+else
+    emit 'wyse_firewall_loaded 0'
+fi
+
+# --- Finish ----------------------------------------------------------------------
+emit '# HELP wyse_collector_last_run_seconds Unix time of the last collector run.'
+emit '# TYPE wyse_collector_last_run_seconds gauge'
+emit "wyse_collector_last_run_seconds ${now}"
+
+chmod 0644 "${TMP}"
+mv -f "${TMP}" "${OUT_DIR}/wyse.prom"
+trap - EXIT

@@ -1,0 +1,156 @@
+# Makes a release. Started by the owner only (Actions, "Release", "Run
+# workflow", branch main). Nothing here runs on a push.
+#
+# It refuses unless the version typed in equals the VERSION file and the
+# newest changelog entry, and the run is on main. It then rebuilds the OTBR
+# package, runs every test with nothing skipped, builds the seed ISO and the
+# SBOMs, and only then creates the tag vVERSION and the release.
+#
+# A tag is never moved: if vVERSION already points at another commit, the run
+# fails. To release again, raise VERSION.
+name: Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "The version to release, for example 2.1.0. It must equal the VERSION file."
+        required: true
+        type: string
+
+permissions: {}
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  check:
+    name: Check the request
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read # check out this repository
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Version, changelog and branch
+        env:
+          VERSION_INPUT: ${{ inputs.version }}
+        run: tools/ci/release-tool.sh check "${VERSION_INPUT}" "${GITHUB_REF}"
+
+  # No cache: a release is built from the pinned sources, every time.
+  otbr:
+    name: OTBR package (full rebuild)
+    needs: check
+    permissions:
+      contents: read # passed on to the called workflow
+    uses: ./.github/workflows/otbr.yml # zizmor: ignore[self-repository] actionlint 1.7.12 rejects "$/" (D-I28)
+
+  build:
+    name: Every test, then the release files
+    needs: [check, otbr]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions:
+      contents: read # check out this repository
+    env:
+      WYSE_REQUIRE_ALL: "1"
+      WYSE_SCAN_GATE: "1"
+      WYSE_IT_KERNEL_LOG: "1"
+    steps:
+      # The whole history: the secret scan reads every commit.
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Fetch the OTBR package built by this run
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: otbr-agent
+          path: otbr-out
+
+      - name: Let the kernel log packets dropped inside containers
+        run: sudo sysctl -w net.netfilter.nf_log_all_netns=1
+
+      - name: Every suite, nothing skipped, vulnerability gate on
+        run: |
+          OTBR_DEB="$(ls otbr-out/otbr-agent_*_amd64.deb)"
+          export OTBR_DEB OTBR_BUILD_RECORD=otbr-out/build-record.txt
+          tests/run.sh all
+
+      - name: Collect the release files
+        env:
+          VERSION_INPUT: ${{ inputs.version }}
+        run: |
+          mkdir -p release/dist
+          cp iso/out/wyse-radio-gateway-seed-*.iso release/dist/
+          cp otbr-out/otbr-agent_*_amd64.deb release/dist/
+          cp otbr-out/build-record.txt release/dist/otbr-agent-build-record.txt
+          cp sbom/out/otbr-agent.cdx.json sbom/out/otbr-agent.spdx.json \
+             sbom/out/repository.cdx.json sbom/out/otbr-agent.vulnerabilities.txt release/dist/
+          (cd release/dist && sha256sum -- * >../SHA256SUMS && mv ../SHA256SUMS SHA256SUMS)
+          {
+            tools/ci/release-tool.sh notes "${VERSION_INPUT}"
+            echo
+            echo "## Files"
+            echo
+            echo "Check them after download: \`sha256sum -c SHA256SUMS\`."
+            echo "The seed ISO and the OTBR package are reproducible: a build of"
+            echo "this tag (\`tests/run.sh iso\`, \`otbr/README.md\`) gives the same bytes."
+            echo
+            echo '```'
+            cat release/dist/SHA256SUMS
+            echo '```'
+          } >release/release-notes.md
+          cat release/release-notes.md >>"${GITHUB_STEP_SUMMARY}"
+
+      - name: Hand the files to the publishing job
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-files
+          path: release/
+          if-no-files-found: error
+          retention-days: 30
+
+  # The only job that can write to the repository. It runs none of the
+  # repository's test or build code: it checks the files and publishes them.
+  publish:
+    name: Tag and publish
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write # create the tag and the release
+    steps:
+      # The whole history: the tag step checks that the commit is on main.
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Fetch the release files
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-files
+          path: release
+
+      - name: Check the files against their checksums
+        run: cd release/dist && sha256sum --check --strict SHA256SUMS
+
+      - name: Create the tag and the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION_INPUT: ${{ inputs.version }}
+        run: |
+          tools/ci/release-tool.sh tag "${VERSION_INPUT}" "${GITHUB_SHA}" \
+            "wyse-radio-gateway v${VERSION_INPUT} (see CHANGELOG.md)"
+          gh release create "v${VERSION_INPUT}" --repo "${GITHUB_REPOSITORY}" --verify-tag \
+            --title "wyse-radio-gateway v${VERSION_INPUT}" \
+            --notes-file release/release-notes.md release/dist/*

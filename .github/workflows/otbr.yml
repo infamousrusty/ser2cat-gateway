@@ -1,0 +1,89 @@
+# Builds the otbr-agent package in the pinned container and fails unless its
+# SHA-256 is the one in otbr/SHA256SUMS. Other workflows call it and then use
+# the package; it can also be started by hand.
+#
+# The build command is the one in otbr/README.md. Nothing here is special to
+# GitHub: a Forgejo runner can run the same two docker commands.
+name: OTBR package
+
+on:
+  workflow_call:
+    inputs:
+      cache:
+        description: >-
+          Reuse a package built earlier from the same otbr/ files. It is still
+          compared with otbr/SHA256SUMS before use.
+        type: boolean
+        default: false
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  build:
+    name: Build otbr-agent and compare its SHA-256
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    permissions:
+      contents: read # check out this repository
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # The key is the content of otbr/: any change there is a new build.
+      - name: Look for a package built from the same otbr/ files
+        id: cache
+        if: inputs.cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: otbr-out
+          key: otbr-agent-${{ hashFiles('otbr/**') }}
+
+      # otbr-out/ is in .gitignore. The container sees the repository
+      # read-only and can write only to otbr-out/.
+      - name: Build in the pinned container
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p otbr-out
+          image="$(sed -n 's/^BASE_IMAGE=//p' otbr/PINNED)"
+          docker pull "${image}"
+          docker run --rm \
+            -v "${PWD}:/src:ro" \
+            -v "${PWD}/otbr-out:/out" \
+            "${image}" \
+            bash /src/otbr/build-in-container.sh
+
+      # The control: whatever produced the file (this build or the cache), it
+      # must be the recorded package, byte for byte.
+      - name: Compare with otbr/SHA256SUMS
+        run: |
+          cd otbr-out
+          grep -v '^#' ../otbr/SHA256SUMS | sha256sum --check --strict -
+          {
+            echo "### otbr-agent package"
+            echo
+            echo '```'
+            grep -v '^#' ../otbr/SHA256SUMS
+            echo
+            cat build-record.txt
+            echo '```'
+          } >>"${GITHUB_STEP_SUMMARY}"
+
+      - name: Keep the package for later runs with the same otbr/ files
+        if: inputs.cache && steps.cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: otbr-out
+          key: otbr-agent-${{ hashFiles('otbr/**') }}
+
+      - name: Keep the package and its build record
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: otbr-agent
+          path: |
+            otbr-out/otbr-agent_*_amd64.deb
+            otbr-out/build-record.txt
+          if-no-files-found: error
+          retention-days: 30

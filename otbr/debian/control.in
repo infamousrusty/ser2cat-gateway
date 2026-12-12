@@ -1,0 +1,18 @@
+Package: otbr-agent
+Version: @VERSION@
+Architecture: amd64
+Maintainer: wyse-radio-gateway local build <root@localhost>
+Installed-Size: @INSTALLED_SIZE@
+Depends: @DEPENDS@
+Section: net
+Priority: optional
+Homepage: https://github.com/openthread/ot-br-posix
+Description: OpenThread Border Router agent (local build for wyse-usb-gw-01)
+ otbr-agent and ot-ctl built from ot-br-posix commit @OTBR_COMMIT@ with
+ border routing, the REST API and OpenThread's built-in mDNS. Built without
+ the web UI, D-Bus API, backbone router, NAT64, TREL or OpenThread's own
+ firewall: nftables on the gateway is the only firewall.
+ .
+ Ships no files under /etc. Site configuration (/etc/default/otbr-agent, the
+ sysctl drop-in and the hardening drop-in) comes from the
+ wyse-radio-gateway repository.

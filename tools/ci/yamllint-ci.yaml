@@ -1,0 +1,11 @@
+# yamllint rules for the workflow files and other CI YAML (tests/run.sh lint).
+# The gateway's own YAML files use tools/yamllint.yaml.
+extends: default
+rules:
+  line-length: disable
+  document-start: disable
+  # GitHub's "on:" key is a YAML 1.1 truthy word
+  truthy:
+    check-keys: false
+  comments:
+    min-spaces-from-content: 1

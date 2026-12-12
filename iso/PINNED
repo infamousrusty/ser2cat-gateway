@@ -1,0 +1,16 @@
+# Pinned inputs for the seed ISO and its tests. Change only on purpose.
+
+# The Ubuntu installer the seed is written for. Runbook step 0.6 downloads and
+# verifies it; the seed never contains it. SHA-256 from
+# https://releases.ubuntu.com/26.04/SHA256SUMS (checked 12 December 2026;
+# verify that file's signature as in runbook step 0.6).
+UBUNTU_ISO=ubuntu-26.04.1-live-server-amd64.iso
+UBUNTU_ISO_URL=https://releases.ubuntu.com/26.04/ubuntu-26.04.1-live-server-amd64.iso
+UBUNTU_ISO_SHA256=cc8a95cde20f6ced61a322420de00f10cc3c90ced545daa46cb9c1a117f1d927
+
+# The installer's own JSON schema for autoinstall files, from the Subiquity
+# source at the tag for that ISO (canonical/subiquity, tag 26.04.1).
+SUBIQUITY_TAG=26.04.1
+SUBIQUITY_COMMIT=f759e0adbdc20ceab674946f9be42ed4c0c4f18c
+AUTOINSTALL_SCHEMA_URL=https://raw.githubusercontent.com/canonical/subiquity/f759e0adbdc20ceab674946f9be42ed4c0c4f18c/autoinstall-schema.json
+AUTOINSTALL_SCHEMA_SHA256=beb72fefb590af5dfaaa615f6836c56fd74451f31b21dca631cb8c414f45a2ae

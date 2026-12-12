@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+# Test stub for upsc: records its arguments and prints $STUB_DATA/upsc-status.
+printf '%s\n' "$*" >>"${STUB_DATA}/upsc-calls"
+[ -r "${STUB_DATA}/upsc-status" ] && cat "${STUB_DATA}/upsc-status"
+exit 0

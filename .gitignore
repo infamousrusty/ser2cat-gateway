@@ -1,0 +1,26 @@
+# Secrets and secret-bearing exports: never in Git (architecture v2.0)
+*.dataset
+*backup*
+*token*
+*.key
+*.pem
+
+# Device-side values file and other local env files
+*.env
+!tools/sample-values.env
+
+# Build output: build the package yourself and compare with otbr/SHA256SUMS
+otbr-out/
+*.deb
+build-record.txt
+
+# Test values for the integration test (no secrets)
+!tests/integration/values.env
+
+# Tool downloads and test output
+.cache/
+__pycache__/
+iso/out/
+coverage/
+sbom/out/
+*.iso

@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+# Test stub for nft: "-j list table inet gw" prints $STUB_DATA/nft-table.json,
+# or fails as nft does when the table is not loaded.
+if [ "$*" = "-j list table inet gw" ] && [ -r "${STUB_DATA}/nft-table.json" ]; then
+    cat "${STUB_DATA}/nft-table.json"
+    exit 0
+fi
+echo "Error: No such file or directory" >&2
+exit 1

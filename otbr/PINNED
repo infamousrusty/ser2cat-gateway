@@ -1,0 +1,41 @@
+# Pinned inputs for the otbr-agent build. Change only on purpose, then rebuild
+# and record the new checksum in otbr/SHA256SUMS.
+
+OTBR_REPO=https://github.com/openthread/ot-br-posix
+OTBR_TAG=v2026.12.0
+OTBR_COMMIT=5b0d73192274a325a311e2569c5324d244beabaf
+
+# Submodule commits recorded by that ot-br-posix commit (checked on clone)
+OPENTHREAD_COMMIT=d1f8c0a6badbfbd3ed60b5ed62e82826c6ba1a84
+CJSON_COMMIT=cf97c6f066d81fdbba4ef722cfd327bbbba2365c
+CPPHTTPLIB_COMMIT=03cf43ebaa55f27a2778bed870ea3549f7e84e2c
+# Nested submodule recorded by that OpenThread commit
+MBEDTLS_COMMIT=82e69999f91126589a28b70dd75b69fbcabe2711
+# Nested submodule recorded by that mbedTLS commit (its build scripts need it)
+MBEDTLS_FRAMEWORK_COMMIT=ced31491c5ec907a6be533512f19dc1779230ac1
+
+# Release numbers of the bundled libraries at those commits, as their own
+# headers state them. The build reads the headers and stops if they differ.
+# The SBOM (tools/sbom/otbr-sbom.sh) uses them to match known vulnerabilities.
+# mbedTLS and cpp-httplib are at their release tags (v3.6.8, v0.19.0). The
+# cJSON commit is not a release tag; its header says 1.7.13.
+MBEDTLS_VERSION=3.6.8
+CJSON_VERSION=1.7.13
+CPPHTTPLIB_VERSION=0.19.0
+
+# Package version written into the .deb. +wyse2 adds the licence notices of the
+# bundled parts (/usr/share/doc/otbr-agent/copyright); the programs are the
+# same bytes as in +wyse1.
+PKG_VERSION=2026.12.0+wyse2
+
+# Build base: Ubuntu 26.04 amd64, pinned by digest. This is the linux/amd64
+# image manifest of docker.io/library/ubuntu:26.04 as published on
+# 23 November 2026 (checked against the registry on 12 December 2026).
+BASE_IMAGE=docker.io/library/ubuntu@sha256:59ece4bf6b7ecc5850550e13c2703fd252715fa4b0108bddb402651f68274c4c
+
+# Build tools come from this snapshot of the Ubuntu archive
+# (snapshot.ubuntu.com), not from the moving archive. With the image and the
+# snapshot both fixed, every build installs the same compiler and libraries,
+# so the .deb is byte-for-byte reproducible. Change it only on purpose, then
+# rebuild and record the new checksum.
+APT_SNAPSHOT=20261212T000000Z

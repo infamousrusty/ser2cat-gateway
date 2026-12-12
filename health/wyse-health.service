@@ -1,0 +1,19 @@
+# /etc/systemd/system/wyse-health.service on wyse-usb-gw-01. No placeholders.
+#
+# Runs the health collector once. It runs as root because it reads ot-ctl's
+# root-only socket and /boot/efi, and calls the Livepatch snap, which needs
+# root's normal environment; so the sandbox here is deliberately light. The
+# script only reads state and writes its own files.
+[Unit]
+Description=Wyse radio gateway health collector
+After=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/wyse-health-collector
+RuntimeDirectory=wyse-health
+RuntimeDirectoryPreserve=yes
+PrivateTmp=yes
+Nice=10
+IOSchedulingClass=idle
+TimeoutStartSec=60

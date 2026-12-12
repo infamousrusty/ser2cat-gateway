@@ -1,0 +1,43 @@
+otbr-agent @VERSION@
+Local build of the OpenThread Border Router agent, made by the
+wyse-radio-gateway project.
+
+This package holds /usr/sbin/otbr-agent, /usr/sbin/ot-ctl and
+/usr/lib/systemd/system/otbr-agent.service. They are built from the sources
+below, with no changes to them. Each part keeps its own licence. The full
+texts follow this list, copied unchanged from those sources.
+
+ot-br-posix @OTBR_TAG@, commit @OTBR_COMMIT@
+  Licence: BSD-3-Clause
+  Source:  https://github.com/openthread/ot-br-posix
+
+OpenThread, commit @OPENTHREAD_COMMIT@
+  Licence: BSD-3-Clause
+  Source:  https://github.com/openthread/openthread
+
+Mbed TLS @MBEDTLS_VERSION@, commit @MBEDTLS_COMMIT@
+  Licence: Apache-2.0 OR GPL-2.0-or-later
+  Source:  https://github.com/Mbed-TLS/mbedtls
+  Mbed TLS may be used under either licence. This package uses it under
+  Apache-2.0.
+
+cJSON @CJSON_VERSION@, commit @CJSON_COMMIT@
+  Licence: MIT
+  Source:  https://github.com/DaveGamble/cJSON
+
+cpp-httplib @CPPHTTPLIB_VERSION@, commit @CPPHTTPLIB_COMMIT@
+  Licence: MIT
+  Source:  https://github.com/yhirose/cpp-httplib
+
+Not in this package:
+
+- OpenThread's TCP library (third_party/tcplp). The build compiles it but
+  links none of it into the two programs. The build checks this and stops if
+  it ever changes.
+- The libraries the programs load from Ubuntu at run time: the C and C++
+  runtime (libc6, libstdc++6, libgcc-s1) and, for ot-ctl, GNU Readline
+  (libreadline8t64). Their terms are in /usr/share/doc/<package>/copyright
+  on the system.
+
+The packaging (the build script, the control file and this list) belongs to
+the wyse-radio-gateway repository and is under that repository's MIT licence.

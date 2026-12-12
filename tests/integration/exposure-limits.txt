@@ -1,0 +1,15 @@
+# Highest "overall exposure level" (systemd-analyze security: 0 = closed,
+# 10 = open) each unit may have with this repository's drop-ins installed.
+# The integration test fails if a unit scores above its limit, so a change
+# that weakens a sandbox is caught.
+#
+# Measured on Ubuntu 26.04 (systemd 259), 12 December 2026, with the packaged
+# score in brackets: ser2net 1.9 (9.4), readsb 2.1 (9.0), node exporter 2.0
+# (9.0), nut-monitor 2.7 (9.6), otbr-agent 4.0 (9.4), rtl-tcp 3.1 (own unit).
+# The limits leave a little room for systemd adding checks in an update.
+ser2net.service 2.5
+readsb.service 2.5
+prometheus-node-exporter.service 2.5
+nut-monitor.service 3.0
+otbr-agent.service 4.5
+rtl-tcp.service 3.5

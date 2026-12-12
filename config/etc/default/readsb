@@ -1,0 +1,15 @@
+# /etc/default/readsb on wyse-usb-gw-01 (readsb 3.16, Ubuntu 26.04)
+#
+# Same four variables as the packaged file; readsb.service adds
+# "--write-json /run/readsb --quiet" itself.
+# Placeholders: GW_IP, LAT, LON (two decimal places, about 1 km).
+#
+# The packaged defaults open raw and Beast INPUT ports (30001, 30004, 30104)
+# on every address, which would let anything on the VLAN inject aircraft.
+# Here every listener is off except Beast out (30005) and JSON positions
+# out (30047), bound to the gateway address only.
+
+RECEIVER_OPTIONS="--device 0 --device-type rtlsdr --gain auto --ppm 0"
+DECODER_OPTIONS="--max-range 450 --write-json-every 1 --lat LAT --lon LON"
+NET_OPTIONS="--net --net-bind-address GW_IP --net-heartbeat 60 --net-ro-size 1250 --net-ro-interval 0.05 --net-bo-port 30005 --net-json-port 30047 --net-ri-port 0 --net-ro-port 0 --net-sbs-port 0 --net-bi-port 0 --net-api-port 0"
+JSON_OPTIONS="--json-location-accuracy 1"

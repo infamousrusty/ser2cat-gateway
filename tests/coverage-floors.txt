@@ -1,0 +1,13 @@
+# Line-coverage floors for the shell scripts (tests/run.sh unit).
+# One line per script: path, then the lowest line coverage (percent) the unit
+# tests may reach before the suite fails. Each floor sits a few points under
+# the value measured when it was set, so a small refactor does not trip it
+# but a script losing its tests does. Raise a floor when coverage rises.
+#
+# path  floor
+health/wyse-health-collector  94
+tools/validate-offline.sh     88
+iso/build-seed-iso.sh         90
+tools/sbom/otbr-sbom.sh       95
+tools/ci/install-tools.sh     94
+tools/ci/release-tool.sh      88

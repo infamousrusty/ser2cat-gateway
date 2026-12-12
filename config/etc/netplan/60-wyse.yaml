@@ -1,0 +1,17 @@
+# /etc/netplan/60-wyse.yaml on wyse-usb-gw-01 (mode 0600). Placeholder: LAN_IF.
+#
+# One wired interface, DHCP reservation on the HA/IoT VLAN. The client
+# identifier is the MAC, so the Omada reservation matches.
+# accept-ra: true is required: with IPv6 forwarding on (for OTBR), networkd
+# ignores router advertisements unless told otherwise.
+network:
+  version: 2
+  renderer: networkd
+  ethernets:
+    LAN_IF:
+      dhcp4: true
+      dhcp-identifier: mac
+      dhcp6: false
+      accept-ra: true
+      ipv6-privacy: false
+      link-local: [ipv6]

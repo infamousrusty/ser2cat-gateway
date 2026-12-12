@@ -1,0 +1,24 @@
+# otbr-agent package checksums
+#
+# Inputs (all in otbr/PINNED): ot-br-posix v2026.12.0 (5b0d7319) and its
+# submodule commits; the base image by digest; archive snapshot
+# 20261212T000000Z.
+#
+# Reproduced 12 December 2026: two runs of the documented container build
+# (otbr/README.md), each in a fresh container of the pinned image, with tools
+# installed through APT::Snapshot=20261212T000000Z. Both gave this file, byte
+# for byte. Toolchain, from build-record.txt:
+#   gcc/g++ 4:15.2.0-5ubuntu1, libstdc++-15-dev 15.2.0-16ubuntu1,
+#   libc6-dev 2.43-2ubuntu2.8, binutils 2.46-3ubuntu2.1, cmake 4.2.3-2ubuntu2,
+#   ninja-build 1.13.2-1, dpkg-dev 1.23.7ubuntu1
+# The GitHub Actions job .github/workflows/otbr.yml repeats the build and
+# fails on any difference.
+#
+# This is package version +wyse2. It adds the licence texts
+# (/usr/share/doc/otbr-agent/copyright) to +wyse1. Its two programs and its
+# unit are the same bytes as in +wyse1 (SHA-256 67d95e57...6047, repository
+# v2.0.0 to v2.1.0), which was reproduced on three machines.
+#
+# Your build must match. If it does not, do not install it: see otbr/README.md,
+# "What the checksum proves".
+6c6003ccef5d16eefe30e3c61ed9e2092c7a742b590591096d32a87480b079a6  otbr-agent_2026.12.0+wyse2_amd64.deb

@@ -1,0 +1,35 @@
+# rtl_tcp for ad hoc SDR work only. Disabled by default. Starting it stops
+# readsb (and the reverse), so only one program ever owns the dongle.
+# It also needs a temporary nftables rule for TCP 1234 (runbook step 15.4).
+# Placeholder: GW_IP.
+[Unit]
+Description=rtl_tcp I/Q server (ad hoc only)
+Documentation=man:rtl_tcp(1)
+After=network-online.target
+Wants=network-online.target
+Conflicts=readsb.service
+
+[Service]
+ExecStart=/usr/bin/rtl_tcp -a GW_IP -p 1234 -d 0
+Restart=no
+DynamicUser=yes
+SupplementaryGroups=plugdev
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+DevicePolicy=closed
+DeviceAllow=char-usb_device rw
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX AF_NETLINK
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+MemoryMax=128M
+
+[Install]
+WantedBy=multi-user.target

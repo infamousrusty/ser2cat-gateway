@@ -1,0 +1,33 @@
+%YAML 1.1
+---
+# /etc/ser2net.yaml on wyse-usb-gw-01 (ser2net 4.6.5, Ubuntu 26.04)
+#
+# Placeholders: GW_IP, HAOS_IP, MESH_CLIENT_IP, ZIGBEE_LINE.
+# Each port takes one client, from one address (remaddr, port 0 = any source
+# port). nftables enforces the same addresses again.
+#
+# Raw TCP carries no serial settings, so the line settings here are the ones
+# the radio gets. ZIGBEE_LINE is the coordinator's speed and framing, for
+# example 115200n81. If ZHA's current config shows hardware flow control,
+# use 115200n81,rtscts.
+#
+# "local" ignores modem-control lines. serialdev(uucplock=false): ser2net is the only
+# user of these ports, and it then needs no write access to /run/lock.
+
+connection: &zigbee
+  accepter: tcp,GW_IP,6638
+  enable: on
+  options:
+    kickolduser: true
+    max-connections: 1
+    remaddr: HAOS_IP,0
+  connector: serialdev(uucplock=false),/dev/radio/zigbee,ZIGBEE_LINE,local
+
+connection: &meshtastic
+  accepter: tcp,GW_IP,4403
+  enable: on
+  options:
+    kickolduser: true
+    max-connections: 1
+    remaddr: MESH_CLIENT_IP,0
+  connector: serialdev(uucplock=false),/dev/radio/meshtastic,115200n81,local

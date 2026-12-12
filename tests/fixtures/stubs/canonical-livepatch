@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+# Test stub for the Livepatch client: counts calls, prints $STUB_DATA/livepatch.json.
+echo x >>"${STUB_DATA}/livepatch-calls"
+[ -r "${STUB_DATA}/livepatch.json" ] && cat "${STUB_DATA}/livepatch.json"
+exit 0

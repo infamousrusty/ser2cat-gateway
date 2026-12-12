@@ -1,0 +1,14 @@
+// /etc/apt/apt.conf.d/52wyse-gateway on wyse-usb-gw-01. No placeholders.
+// Read after 50unattended-upgrades, so these values win.
+
+// Never reboot automatically: Livepatch covers high and critical kernel
+// flaws, and reboots are planned (one a month, announced to HA).
+Unattended-Upgrade::Automatic-Reboot "false";
+
+// Keep the small eMMC tidy: old kernels go, other packages stay.
+Unattended-Upgrade::Remove-Unused-Kernel-Packages "true";
+Unattended-Upgrade::Remove-Unused-Dependencies "false";
+
+// Install only what is asked for.
+APT::Install-Recommends "false";
+APT::Install-Suggests "false";

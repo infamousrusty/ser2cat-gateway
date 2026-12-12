@@ -1,0 +1,185 @@
+# grype.yaml: how the otbr-agent package's SBOM is matched against known
+# vulnerabilities (tests/run.sh sbom, and the workflows that run it).
+#
+# The "ignore" list below is the triage record. A release and the weekly scan
+# fail on any High or Critical finding that is not listed here, so nothing is
+# ignored by default and nothing is ignored without a written reason.
+# tools/sbom/check-triage.py enforces the rules below on every run.
+#
+# An entry names one vulnerability and one package, and its reason starts in
+# one of two ways:
+#
+#   Not affected (JUSTIFICATION): ...
+#       This build cannot be attacked through the flaw. JUSTIFICATION is one
+#       of the VEX terms: vulnerable_code_not_present (not compiled in, or not
+#       in this release), vulnerable_code_not_in_execute_path (compiled in,
+#       never called), vulnerable_code_cannot_be_controlled_by_adversary,
+#       inline_mitigations_already_exist. The evidence is a file and line in
+#       the pinned sources (otbr/PINNED), not a guess.
+#
+#   Accepted risk until YYYY-MM-DD: ...
+#       This build IS affected. The entry says who can reach the flaw, what it
+#       costs, and which controls limit it. It lapses on the date: from then
+#       on a release and the weekly scan fail until someone looks again. The
+#       date is at most six months ahead. docs/decisions.md records the
+#       decision.
+#
+# Rules:
+#   - Never ignore by severity, by package alone or by a pattern.
+#   - Remove an entry when otbr/PINNED moves to a release that has the fix.
+#     The check names entries that no longer match a finding.
+#   - Medium and lower findings do not fail a run and are not listed here.
+#     D-I30 in docs/decisions.md names the ones looked at.
+#
+# Line numbers below are in the pinned sources: ot-br-posix 5b0d7319 (src/...),
+# cpp-httplib v0.19.0 (httplib.h), cJSON cf97c6f (cJSON CMakeLists.txt).
+# All entries reviewed 2026-12-12 (D-I30).
+check-for-app-update: false
+ignore:
+  # ---- cJSON 1.7.13: not affected ----------------------------------------
+  - vulnerability: CVE-2025-57052
+    package:
+      name: cjson
+    reason: >-
+      Not affected (vulnerable_code_not_present): the flaw is in
+      cJSON_Utils.c. That file is not built: cJSON's ENABLE_CJSON_UTILS is
+      OFF by default (CMakeLists.txt line 173) and
+      third_party/cJSON/CMakeLists.txt does not turn it on. The installed
+      otbr-agent binary holds no cJSONUtils name.
+  - vulnerability: CVE-2026-67215
+    package:
+      name: cjson
+    reason: >-
+      Not affected (vulnerable_code_not_present): needs
+      cJSONUtils_ApplyPatches() from cJSON_Utils.c, which is not built (see
+      CVE-2025-57052).
+  - vulnerability: CVE-2026-67216
+    package:
+      name: cjson
+    reason: >-
+      Not affected (vulnerable_code_not_in_execute_path): the flaw is in
+      cJSON_Compare(). Nothing under src/ calls it.
+
+  # ---- cpp-httplib 0.19.0: not affected ----------------------------------
+  - vulnerability: CVE-2025-66570
+    package:
+      name: cpp-httplib
+    reason: >-
+      Not affected (vulnerable_code_not_in_execute_path): a client can send
+      headers named REMOTE_ADDR, REMOTE_PORT, LOCAL_ADDR or LOCAL_PORT, and
+      a program that reads them back is misled. The REST server (src/rest/)
+      never reads those headers or the request's address fields, registers no
+      logger and makes no access decision of its own. Access is decided by
+      nftables on the real source address.
+  - vulnerability: CVE-2026-45372
+    package:
+      name: cpp-httplib
+    reason: >-
+      Not affected (vulnerable_code_not_in_execute_path): the library
+      percent-decodes request header values, so a line break can end up
+      inside a stored value. That matters only where a program copies a
+      request header into a response header, a log line or a request of its
+      own. The REST server only compares header values with fixed strings
+      (src/rest/rest_web_server.cpp lines 800, 917, 973, 1656, 1747). The one
+      place it repeats a value is the JSON body of an error (line 2117).
+  - vulnerability: CVE-2026-21428
+    package:
+      name: cpp-httplib
+    reason: >-
+      Not affected (vulnerable_code_cannot_be_controlled_by_adversary):
+      write_headers() does not reject line breaks in header values a program
+      sets. The agent makes no HTTP requests, and the REST server sets only
+      fixed response headers: Allow from its own route table
+      (src/rest/rest_web_server.cpp lines 384 and 1565), three CORS headers
+      that are build constants (line 2385) and a fixed Content-Type.
+  - vulnerability: CVE-2026-22776
+    package:
+      name: cpp-httplib
+    reason: >-
+      Not affected (vulnerable_code_not_present): needs compressed request
+      bodies. The build defines neither CPPHTTPLIB_ZLIB_SUPPORT nor
+      CPPHTTPLIB_BROTLI_SUPPORT (no CPPHTTPLIB_ definition in any CMake
+      file), so the server answers a compressed body with 415 (httplib.h
+      lines 4442 and 4449).
+  - vulnerability: CVE-2026-28435
+    package:
+      name: cpp-httplib
+    reason: >-
+      Not affected (vulnerable_code_not_present): needs compressed request
+      bodies (see CVE-2026-22776) and a handler with a content reader. The
+      REST server registers neither.
+  - vulnerability: CVE-2026-46527
+    package:
+      name: cpp-httplib
+    reason: >-
+      Not affected (vulnerable_code_not_present): needs
+      Server::set_trusted_proxies(), which does not exist in 0.19.0.
+  - vulnerability: CVE-2026-31870
+    package:
+      name: cpp-httplib
+    reason: >-
+      Not affected (vulnerable_code_not_present): the flaw is in the client's
+      streaming interface (httplib::stream), which does not exist in 0.19.0.
+      The agent creates no HTTP client at all.
+  - vulnerability: CVE-2026-102944
+    package:
+      name: cpp-httplib
+    reason: >-
+      Not affected (vulnerable_code_not_in_execute_path): the flaw is in the
+      HTTP client when it follows a redirect. Nothing under src/ creates an
+      httplib::Client; the agent only serves.
+  - vulnerability: CVE-2026-32627
+    package:
+      name: cpp-httplib
+    reason: >-
+      Not affected (vulnerable_code_not_in_execute_path): the flaw is in the
+      HTTP client behind a proxy (see CVE-2026-102944). The package is also
+      built without TLS support in cpp-httplib.
+  - vulnerability: CVE-2026-33745
+    package:
+      name: cpp-httplib
+    reason: >-
+      Not affected (vulnerable_code_not_in_execute_path): the flaw is in the
+      HTTP client when it follows a redirect (see CVE-2026-102944).
+
+  # ---- cpp-httplib 0.19.0: AFFECTED, risk accepted for a limited time ----
+  # All four let a client that can reach TCP 8081 make the agent use memory
+  # without limit. Who can reach it: HAOS_IP and the gateway itself, no other
+  # host (nftables.conf). What
+  # happens: the kernel kills the agent at MemoryMax=256M (20-hardening.conf)
+  # and systemd starts it again after 5 s (10-wyse.conf clears upstream's
+  # RestartPreventExitStatus=SIGKILL; tests/integration proves the restart).
+  # Thread is down for that time. Nothing is disclosed or changed. No fix is
+  # available: ot-br-posix main still bundles 0.19.0 (checked 2026-12-12).
+  - vulnerability: CVE-2025-46728
+    package:
+      name: cpp-httplib
+    reason: >-
+      Accepted risk until 2027-03-12: affected. A chunked request body with
+      no final chunk is read into memory without limit. Only HAOS_IP and the
+      gateway itself can send one; the agent is killed at 256 MB and
+      restarted (D-I30).
+  - vulnerability: CVE-2025-53628
+    package:
+      name: cpp-httplib
+    reason: >-
+      Accepted risk until 2027-03-12: affected. One request line or header
+      line of any length is read into memory. Only HAOS_IP and the gateway
+      itself can send one; the agent is killed at 256 MB and restarted
+      (D-I30).
+  - vulnerability: CVE-2025-53629
+    package:
+      name: cpp-httplib
+    reason: >-
+      Accepted risk until 2027-03-12: affected. A chunked request can make
+      the server allocate memory without limit. Only HAOS_IP and the gateway
+      itself can send one; the agent is killed at 256 MB and restarted
+      (D-I30).
+  - vulnerability: CVE-2026-45352
+    package:
+      name: cpp-httplib
+    reason: >-
+      Accepted risk until 2027-03-12: affected. A negative chunk size
+      (httplib.h line 4373, strtoul) becomes a huge allocation and the agent
+      crashes or is killed. Only HAOS_IP and the gateway itself can send
+      one; systemd restarts the agent (D-I30).

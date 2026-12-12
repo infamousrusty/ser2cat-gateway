@@ -1,0 +1,13 @@
+# yamllint settings for this repository.
+# ser2net.yaml repeats the "connection:" key on purpose: ser2net reads each
+# one as a separate connection (ser2net.yaml(5)), so duplicate keys are allowed.
+extends: default
+rules:
+  key-duplicates: disable
+  line-length:
+    max: 160
+  truthy:
+    allowed-values: ["true", "false", "on", "off"]
+  document-start: disable
+  comments:
+    min-spaces-from-content: 1

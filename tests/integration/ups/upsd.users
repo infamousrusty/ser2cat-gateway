@@ -1,0 +1,8 @@
+# Test credentials for the simulated UPS only. Not secrets.
+[primary]
+    password = integrationprimary
+    upsmon primary
+
+[wyse]
+    password = integrationtestonly
+    upsmon secondary

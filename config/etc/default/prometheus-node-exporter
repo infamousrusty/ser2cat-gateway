@@ -1,0 +1,4 @@
+# /etc/default/prometheus-node-exporter on wyse-usb-gw-01
+# Placeholder: GW_IP. Only mon-01 may reach port 9100 (nftables).
+# The textfile directory holds wyse.prom from the health collector.
+ARGS="--web.listen-address=GW_IP:9100 --collector.textfile.directory=/var/lib/prometheus/node-exporter"

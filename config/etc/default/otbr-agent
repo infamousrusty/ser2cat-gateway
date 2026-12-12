@@ -1,0 +1,13 @@
+# /etc/default/otbr-agent on wyse-usb-gw-01 (ot-br-posix v2026.12.0)
+#
+# Placeholders: LAN_IF, GW_IP, RCP_BAUD.
+# RCP_BAUD: copy the baud rate from today's OpenThread Border Router add-on
+# configuration in HAOS (ESP-IDF's ot_rcp commonly uses 460800). If the
+# add-on had hardware flow control on, append "&uart-flow-control" after
+# the baud rate.
+#
+# The REST API has no authentication: it binds to the gateway address only,
+# and nftables admits HAOS only. There is no trel:// URL: this is the only
+# border router on the network.
+
+OTBR_AGENT_OPTS="-I wpan0 -B LAN_IF --rest-listen-address GW_IP --rest-listen-port 8081 spinel+hdlc+uart:///dev/radio/thread?uart-baudrate=RCP_BAUD"
