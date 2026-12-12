@@ -142,6 +142,18 @@ v2.1.0 section.
 | `+wyse2` changes nothing that runs | `cmp` of each installed file against `+wyse1` | `otbr-agent`, `ot-ctl` and the unit are identical. The one new file is `/usr/share/doc/otbr-agent/copyright`: the list of parts, then seven licence and notice texts |
 | The build's two licence checks | The build log and the script | Both passed: tcplp is compiled (`libtcplp-ftd.a`) and none of its symbols is in either program. Only the passing case ran; neither check has been seen to stop a build |
 
+**On GitHub Actions, in this repository** (`ci.yml`, the run of the first
+commit, `12e3a16`). Every job ran with `WYSE_REQUIRE_ALL=1`, so a skipped
+check would have failed it. All four jobs passed.
+
+| Item | Result on GitHub |
+|---|---|
+| `otbr-agent` `+wyse2` | Built from the pinned sources on a GitHub runner, just before publication: SHA-256 `6c6003cc…79a6`, equal to `otbr/SHA256SUMS`. A second machine, the same bytes. The run named here took that package from the cache and compared it again; the run that built it is no longer in the Actions history. A release and the weekly scan build it in full |
+| Validator, lint and unit tests, with the tools image from the pinned snapshot | Pass. 121 unit tests; coverage 94.76 % of 496 lines; gitleaks, actionlint and zizmor report nothing |
+| Seed ISO | Two builds identical. SHA-256 `985f8de8…ce0c`, equal to the build machine's for the same commit. The late commands pass with a real loop mount |
+| Vulnerability scan | 0 High or Critical open; 17 answered (13 not affected, 4 accepted until 12 March 2027) |
+| Integration test | 99 checks pass, none skipped, the out-of-memory restart among them. Exposure as for v2.1.0 |
+
 ## Open items, checked against Ubuntu 26.04
 
 | # | Item | Finding |
@@ -189,9 +201,9 @@ v2.1.0 section.
   step 2, "With the seed").
 - GitHub settings (branch and tag rules, secret scanning, the Codecov token):
   the owner's to set (`SECURITY.md`).
-- The weekly schedule of `security-scan.yml` has not fired yet: GitHub starts
-  it from the default branch, now `main`. Started by hand, it passes (table
-  above).
+- `security-scan.yml` has not run in this repository. Its weekly schedule
+  has not fired yet, and nobody has started it by hand here. In the private
+  repository it passed when started by hand (v2.1.0 section).
 - The files of the v2.1.0 release (private repository) were not downloaded
   and compared with its `SHA256SUMS` here. `sha256sum -c SHA256SUMS` on a
   workstation does that.
